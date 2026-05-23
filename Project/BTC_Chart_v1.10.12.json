@@ -1,0 +1,6174 @@
+{
+  "name": "BTC_Chart_v1.10.12",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# BITCOIN - REQUEST\n",
+        "height": 1856,
+        "width": 6444
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1584, 912],
+      "id": "1e6e5fd5-fb0d-43c1-b545-b48efe9d6092",
+      "name": "Sticky Note3"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2080, 1008],
+      "id": "3c2c9e2b-8589-479e-9bde-6a2d20fe4666",
+      "name": "Download Chart"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "text": "Disregard the EMA 09 and EMA72 values. What is the price of Bitcoin alone?",
+        "inputType": "base64",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [2304, 1008],
+      "id": "edfc0d7a-781c-4c35-bb0d-6ace9c8c42b4",
+      "name": "Analyze Image",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5357820e-d4b8-4775-8dc1-bf4fd107c1d3",
+              "name": "content",
+              "value": "=$ {{ $json.content.split(\"$\")[1].replace(\".\",\"\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2544, 1008],
+      "id": "d3cda41c-19b5-4498-8037-9873749e5b84",
+      "name": "Set Price BTC"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2992, 1008],
+      "id": "54749c13-0eb1-4e45-a12e-f8c0f2249be1",
+      "name": "Loop Messages4"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler 1').first().json.evo.url }}/message/sendMedia/{{ $('Data Handler 1').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler 1').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler 1').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.data }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "=image"
+            },
+            {
+              "name": "caption",
+              "value": "={{ (\n`O gráfico acima a variação do período de ${ $('Range').item.json.interval }.\n\nLinha de Resistência na Memória: *$ ${ Number($('Get LR').item.json.MemoryLR[0]).toLocaleString('en-US') }* ${ $('Check User Info LR').item.json['Check User Info LR'] > 0 ? `- Rompida`: '' }\n\n_*O valor atual do Bitcoin é ${ $('Code').item.json.bitcoinValue }*_\n\nLinha de Suporte na Memória: *$ ${ Number($('Get LS').item.json['MemoryLS'][0]).toLocaleString('en-US') }* ${ $('Check Counter').item.json['Check Memory Counter'] > 0 ? `- ${ $('Check Counter').item.json['Check Memory Counter']}x no dia`: '' }`).trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3680, 1024],
+      "id": "63d1e501-4b4a-4b50-b06a-dadc9c2b8baa",
+      "name": "Send Image"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [3456, 1024],
+      "id": "6b0ba258-ad32-4114-a6b9-a669a2c00a51",
+      "name": "Extract from File",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const acceptedValues = [\n  \"1m\", \"3m\", \"5m\", \"15m\", \"30m\", \"45m\",\n  \"1h\", \"2h\", \"3h\", \"4h\",\n  \"1D\", \"1W\", \"1M\", \"3M\", \"6M\", \"1Y\"\n];\n\nlet inputValue = String($input.first().json.data.interval || \"\").trim();\n\n// Normaliza: tudo minúsculo para facilitar o tratamento\nlet normalized = inputValue.toLowerCase();\n\n// Converte o sufixo para o formato correto da API\nnormalized = normalized.replace(\n  /(\\d+)\\s*([mhdwmy])/,\n  (match, num, unit) => {\n    // minutos e horas → lowercase\n    if ([\"m\", \"h\"].includes(unit)) return `${num}${unit}`;\n    // dias/semanas/meses/anos → maiúsculo\n    return `${num}${unit.toUpperCase()}`;\n  }\n);\n\nreturn [\n  {\n    interval: acceptedValues.includes(normalized) ? normalized : \"1D\"\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-544, 1024],
+      "id": "3c95f3bb-b039-4d4b-af08-ae41c8715f7f",
+      "name": "Range"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Download Chart').item.json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3232, 1024],
+      "id": "582a2d51-d11d-4575-99ed-d7296654eb90",
+      "name": "Get Image"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0b7cee35-bd27-4443-9f06-183b6114c562",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1616, 1168],
+      "id": "b4ededbe-3ab4-44f4-86b7-332f23c97524",
+      "name": "Confirm URL"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4f99a357-3776-4cc5-8145-6e55e5380d56",
+              "name": "url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1840, 1152],
+      "id": "79f122e4-2e36-47c9-b761-8b749a3f3420",
+      "name": "Set URL"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1840, 1344],
+      "id": "b1cd6039-dbcf-4682-8300-6e9e26debaf4",
+      "name": "Do Nothing 2"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2080, 1248],
+      "id": "7d0c09c9-ab2c-4e79-91cf-cb7835072915",
+      "name": "Download Chart1"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "text": "Disregard the EMA 09 and EMA72 values. What is the price of Bitcoin alone?",
+        "inputType": "base64",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [2304, 1248],
+      "id": "ebaf41b0-a7e0-46f5-80b3-0a9dcc423f7f",
+      "name": "Analyze Image1",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5357820e-d4b8-4775-8dc1-bf4fd107c1d3",
+              "name": "content",
+              "value": "=$ {{ $json.content.split(\"$\")[1].replace(\".\",\"\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [2544, 1248],
+      "id": "22bed8f6-8290-4cbd-aaec-62090fbc4b43",
+      "name": "Set Price BTC1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2992, 1248],
+      "id": "92302879-98b5-418d-a6aa-b4ef7b2ef9e4",
+      "name": "Loop Messages"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler 1').first().json.evo.url }}/message/sendMedia/{{ $('Data Handler 1').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler 1').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler 1').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "media",
+              "value": "={{ $json.data }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "=image"
+            },
+            {
+              "name": "caption",
+              "value": "={{ (\n`O gráfico acima a variação do período de ${ $('Range').item.json.interval }.\n\nLinha de Resistência na Memória: *$ ${ Number($('Get LR').item.json.MemoryLR[0]).toLocaleString('en-US') }*\n\n_*O valor atual do Bitcoin é ${ $('Code1').item.json.bitcoinValue }*_\n\nLinha de Suporte na Memória: *$ ${ Number($('Get LS').item.json['MemoryLS'][0]).toLocaleString('en-US') }* ${ $('Check Counter').item.json['Check Memory Counter'] > 0 ? `- ${$('Check Counter').item.json['Check Memory Counter']}x no dia`: '' }`).trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3680, 1264],
+      "id": "0a59e51d-e6f2-4e4d-9ffe-4df3ff3d9396",
+      "name": "Send Image1"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [3456, 1264],
+      "id": "e39167c1-4e66-44e6-be3c-c47c1427bf60",
+      "name": "Extract from File1",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Download Chart1').item.json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3232, 1264],
+      "id": "04c5bda4-d14f-4414-901a-a712a77ccaa1",
+      "name": "Get Image1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f057c515-dd21-44b1-9ec2-ebd5f9851779",
+              "name": "data. name",
+              "value": "={{ $('Input').item.json.data.nomeCliente }}",
+              "type": "string"
+            },
+            {
+              "id": "1e507730-9149-4267-aa06-37cff0a91c37",
+              "name": "data.remoteJid",
+              "value": "={{ $('Input').item.json.data.remoteJid }}",
+              "type": "string"
+            },
+            {
+              "id": "c021e72f-365d-4def-a83c-916985ece595",
+              "name": "data.message",
+              "value": "={{ $('Input').item.json.data.text }}",
+              "type": "string"
+            },
+            {
+              "id": "1acc36e7-28d3-4940-b613-17b191919064",
+              "name": "data.textpc",
+              "value": "={{ $('Input').item.json.data.textpc }}",
+              "type": "string"
+            },
+            {
+              "id": "73a20e10-cb9c-4eb1-9c75-e49c819e0b90",
+              "name": "data.interval",
+              "value": "={{ $('Input').item.json.data.text.split(\"-\")[1] }}",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "={{ $('Input').item.json.evo.instance }}",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "={{ $('Input').item.json.evo.apikey }}",
+              "type": "string"
+            },
+            {
+              "id": "26a0533f-b3e9-45c0-93a1-65b00885bcef",
+              "name": "evo.url",
+              "value": "={{ $('Input').item.json.evo.server_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-784, 1024],
+      "id": "3e491b10-b918-41fd-bebd-2aa226a8db0e",
+      "name": "Data Handler 1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f057c515-dd21-44b1-9ec2-ebd5f9851779",
+              "name": "data.name",
+              "value": "seuNome",
+              "type": "string"
+            },
+            {
+              "id": "c021e72f-365d-4def-a83c-916985ece595",
+              "name": "data.message",
+              "value": "=bitcoin",
+              "type": "string"
+            },
+            {
+              "id": "73a20e10-cb9c-4eb1-9c75-e49c819e0b90",
+              "name": "data.interval",
+              "value": "=1D",
+              "type": "string"
+            },
+            {
+              "id": "897eb871-4471-4718-908e-3f3ab6a1ce58",
+              "name": "data.alert",
+              "value": "={{ $json['Readable time'] }}",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "=suaInstancia",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "=suaApiKey",
+              "type": "string"
+            },
+            {
+              "id": "26a0533f-b3e9-45c0-93a1-65b00885bcef",
+              "name": "evo.url",
+              "value": "=whatsappUrl",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-1280, 2976],
+      "id": "b9a2905e-b9c4-402a-9c90-f5c9f69912d3",
+      "name": "Data Handler 2"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [864, 2960],
+      "id": "873174ef-7eae-4633-9ad3-f379777b878e",
+      "name": "Download Chart2"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "text": "Disregard the EMA 09 and EMA72 values. What is the price of Bitcoin alone?\n",
+        "inputType": "base64",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [1120, 2960],
+      "id": "55a44f72-e3de-4acf-984c-747e538ae0dd",
+      "name": "Analyze Image2",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1840, 2944],
+      "id": "6c3a9d1c-836c-4207-8867-f13ad5fce544",
+      "name": "Loop Messages5"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler 2').item.json.evo.url }}/message/sendMedia/{{ $('Data Handler 2').item.json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler 2').item.json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "media",
+              "value": "={{ $('Extract from File2').item.json.data }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "=image"
+            },
+            {
+              "name": "caption",
+              "value": "={{ (\n`O gráfico acima a variação do período de ${ $('Range1').item.json.interval }.\n\nLinha de Resistência na Memória: *$ ${ Number($('Get LR2').item.json['Memory LR'][0]).toLocaleString('en-US')}* ${ $('Check User Info LR2').item.json['Check User Info LR'] > 0 ? `- Rompida`: '' }\n\n_*O valor atual do Bitcoin é $ ${ $('If').item.json.bitcoinValue }*_\n\nLinha de Suporte na Memória: *$ ${ Number($('Get LS2').item.json['Memory LS'][0]).toLocaleString('en-US') }* ${ $('Check Counter2').item.json['Check Memory Counter'] > 0 ? `- ${$('Check Counter2').item.json['Check Memory Counter']}x no dia`: '' }`).trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3008, 3024],
+      "id": "881f4964-c04a-41ee-ae2b-89bde4ee41bb",
+      "name": "Send Image2",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [2320, 2960],
+      "id": "920735c2-e266-4ff6-b185-1e0f54965b6f",
+      "name": "Extract from File2",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "jsCode": "const acceptedValues = [\n  \"1m\", \"3m\", \"5m\", \"15m\", \"30m\", \"45m\",\n  \"1h\", \"2h\", \"3h\", \"4h\",\n  \"1D\", \"1W\", \"1M\", \"3M\", \"6M\", \"1Y\"\n];\n\nlet inputValue = String($input.first().json.data.interval || \"\").trim();\n\n// Normaliza: tudo minúsculo para facilitar o tratamento\nlet normalized = inputValue.toLowerCase();\n\n// Converte o sufixo para o formato correto da API\nnormalized = normalized.replace(\n  /(\\d+)\\s*([mhdwmy])/,\n  (match, num, unit) => {\n    // minutos e horas → lowercase\n    if ([\"m\", \"h\"].includes(unit)) return `${num}${unit}`;\n    // dias/semanas/meses/anos → maiúsculo\n    return `${num}${unit.toUpperCase()}`;\n  }\n);\n\nreturn [\n  {\n    interval: acceptedValues.includes(normalized) ? normalized : \"1D\"\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1056, 2976],
+      "id": "a053c3a9-ec28-4e67-bdf6-7fe6839e7b38",
+      "name": "Range1"
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Download Chart2').item.json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2080, 2960],
+      "id": "bae5ead6-81d3-415a-bc2e-a8c294007adb",
+      "name": "Get Image2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0b7cee35-bd27-4443-9f06-183b6114c562",
+              "leftValue": "={{ $json.url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [864, 3296],
+      "id": "d16b4818-b0bf-491a-b3e9-605e1b63f9d0",
+      "name": "Confirm URL1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4f99a357-3776-4cc5-8145-6e55e5380d56",
+              "name": "url",
+              "value": "={{ $json.url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1120, 3280],
+      "id": "4a96a752-0ed4-4678-a586-704819f18112",
+      "name": "Set URL1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1120, 3488],
+      "id": "3e984d83-a143-4b8f-8c10-46923d0fdf36",
+      "name": "Do Nothing "
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1392, 3280],
+      "id": "05306004-d0a7-4351-b082-1bd8288063be",
+      "name": "Download Chart3"
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "text": "Disregard the EMA 09 and EMA72 values. What is the price of Bitcoin alone?",
+        "inputType": "base64",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [1632, 3280],
+      "id": "ea54bb8f-ac2e-4cc2-8256-14a19456d0ec",
+      "name": "Analyze Image3",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5357820e-d4b8-4775-8dc1-bf4fd107c1d3",
+              "name": "content",
+              "value": "=$ {{ $json.content.split(\"$\")[1].replace(\".\",\"\") }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1840, 3280],
+      "id": "fc509720-e79e-4deb-9d30-ecb996db9392",
+      "name": "Set Price BTC3"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2544, 3264],
+      "id": "369557de-ba04-4c20-81c8-270bb94a59b1",
+      "name": "Loop Messages1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler 2').item.json.evo.url }}/message/sendMedia/{{ $('Data Handler 2').item.json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler 2').item.json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "media",
+              "value": "={{ $('Extract from File3').item.json.data }}"
+            },
+            {
+              "name": "mediatype",
+              "value": "=image"
+            },
+            {
+              "name": "caption",
+              "value": "={{ (\n`O gráfico acima a variação do período de ${ $('Range1').item.json.interval }.\n\nLinha de Resistência na Memória: *$ ${ Number($('Get LR2').item.json['Memory LR'][0]).toLocaleString('en-US')}* ${ $('Check User Info LR2').item.json['Check User Info LR'] > 0 ? `- Rompida`: '' }\n\n_*O valor atual do Bitcoin é $ ${ $('If1').item.json.bitcoinValue }*_\n\nLinha de Suporte na Memória: *$ ${ Number($('Get LS2').item.json['Memory LS'][0]).toLocaleString('en-US') }* ${ $('Check Counter2').item.json['Check Memory Counter'] > 0 ? `- ${$('Check Counter2').item.json['Check Memory Counter']}x no dia`: '' }`).trim() }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3712, 3360],
+      "id": "7c764066-ebf2-4623-892e-6df963dfdda9",
+      "name": "Send Image3",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "=data",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [3008, 3280],
+      "id": "b0cfc830-0d44-49f5-ba36-5b76c34ade81",
+      "name": "Extract from File3",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Download Chart3').item.json.url }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2768, 3280],
+      "id": "7860a36d-c329-43a2-b2f6-8560c76829f6",
+      "name": "Get Image3"
+    },
+    {
+      "parameters": {
+        "url": "https://coinmarketcap.com/currencies/bitcoin/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-752, 4032],
+      "id": "9c91d0f0-2e2b-49a2-924d-fc5cc49f5609",
+      "name": "Get Price"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "BTC Price",
+              "cssSelector": "#section-coin-overview"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [-512, 4032],
+      "id": "7c600fcf-07f4-46ba-93aa-c3f8f75d5b71",
+      "name": "Filter"
+    },
+    {
+      "parameters": {
+        "jsCode": "const store = $input.first().json.Memory;\n\nconst value = store == null ? 0 : Number(store);\n\nreturn [{ json: { memoryStoraged: value } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 3984],
+      "id": "4c4a8b14-66ba-4db7-a727-81a39d991e4c",
+      "name": "Check Memory Null"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2992, 3984],
+      "id": "85b29219-c977-40a8-af64-bbf71eda220c",
+      "name": "Loop Messages2"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler').item.json.evo.url }}/message/sendText/{{ $('Data Handler').item.json.evo.instance }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "text",
+              "value": "=*Oportunidade de COMPRA*\n\n_*O valor atual do Bitcoin é $ {{ Math.floor(Number($('Data Handler').item.json[\"BTC Price\"])).toLocaleString('en-US') }}*_\n\nLinha de Suporte Atualizada: *$ {{ Number($('Get Value LS').item.json['Memory LS'][0]).toLocaleString('en-US') }}* - {{ $('Get Value Counter2').item.json['Memory Counter'][0] }}x no dia"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4160, 4080],
+      "id": "61d2cbcd-84f4-4fa4-993b-e08524666bf1",
+      "name": "Send Message",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "idApi",
+          "name": "Whatsapp_Global_API"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "keep": "lastItems"
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [880, 3984],
+      "id": "f649c00e-a2d8-4181-ac12-a92d8b7a6f73",
+      "name": "Limit3"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1872, 5024],
+      "id": "19adc1d3-7e58-4570-8c42-86cf0ee34541",
+      "name": "Stop"
+    },
+    {
+      "parameters": {
+        "url": "https://coinmarketcap.com/currencies/bitcoin/",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-752, 4656],
+      "id": "cdbda35f-a667-4148-be7f-f1b7c8734385",
+      "name": "Get Price1"
+    },
+    {
+      "parameters": {
+        "operation": "extractHtmlContent",
+        "extractionValues": {
+          "values": [
+            {
+              "key": "BTC Price",
+              "cssSelector": "#section-coin-overview"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.html",
+      "typeVersion": 1.2,
+      "position": [-512, 4656],
+      "id": "ceb47450-d9d4-4ed7-99ca-af37214a93c8",
+      "name": "Filter1"
+    },
+    {
+      "parameters": {
+        "keep": "lastItems"
+      },
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [896, 4608],
+      "id": "ce9c3d60-fed4-4b3b-be98-b0c9a2b83092",
+      "name": "Limit4"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9f257e00-5637-44d0-a0ef-d4e25cec4322",
+              "name": "BTC Price",
+              "value": "={{ $('Get BTC New Value').item.json['Memory'][0] }}",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "=suaInstance",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "=suaApiKeu",
+              "type": "string"
+            },
+            {
+              "id": "26a0533f-b3e9-45c0-93a1-65b00885bcef",
+              "name": "evo.url",
+              "value": "=whatsappUrl",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [3472, 4000],
+      "id": "22d948b2-52e9-4643-8e75-99eccd19a32b",
+      "name": "Data Handler"
+    },
+    {
+      "parameters": {
+        "jsCode": "const hour = $input.first().json.Hour;\n\nconst value = hour >= 8 && hour < 21 ? true : false;\n\nreturn [{ json: { keep: value } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1264, 4048],
+      "id": "f6573b96-de6f-434c-84f4-4877e12dbd72",
+      "name": "Hour Range",
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [-752, 4224],
+      "id": "f4863ce0-51b8-4459-b37a-ca03e0d1bf33",
+      "name": "Finish",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const hour = Number($input.first().json.Hour);\nconst minutes = Number($input.first().json.Minute)\n\nconst value = hour >= 8 && minutes > 0 && hour < 21 ? true : false;\n\nreturn [{ json: { keep: value } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1264, 4672],
+      "id": "7b0d52df-bbbe-4d30-a5a6-1d07dee8da70",
+      "name": "Hour Range1",
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [-752, 4848],
+      "id": "b04264c0-a202-4379-9fce-b63e2637d8ef",
+      "name": "Finish1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "content": "# BITCOIN - SCHEDULE\n",
+        "height": 864,
+        "width": 6636
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1584, 2800],
+      "id": "bf1345fc-36a6-4b9f-bcb8-c11ca7cab087",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "# BITCOIN - PRICE\n",
+        "height": 1968,
+        "width": 7016
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-1584, 3712],
+      "id": "7eb1b429-698a-42d2-811b-f677e9527ced",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "# **Aviso de Erro**",
+        "height": 280,
+        "width": 520,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [-1584, 576],
+      "typeVersion": 1,
+      "id": "0f642290-e15d-475f-89ed-b8b3110fb900",
+      "name": "Sticky Note10"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [-1504, 656],
+      "id": "1cf97cd6-024f-4a6e-9546-82b4e627d352",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "jsCode": "const store = $input.first().json.Memory;\n\nconst value = store == null ? 0 : Number(store);\n\nreturn [{ json: { memoryStoraged: value } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1360, 4608],
+      "id": "fa1a916d-f66e-4667-a95c-33c6cbcac118",
+      "name": "Check Memory Null1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2881b692-fabc-473d-b1ed-513464117412",
+              "leftValue": "={{ $('Check Memory Null1').item.json.memoryStoraged }}",
+              "rightValue": "={{ Number($('Limit4').item.json['Memory LS'][0]) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1616, 4608],
+      "id": "8bf8815e-68b7-4e25-956b-f92122b17723",
+      "name": "Confirm Memory2"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * *"
+            },
+            {
+              "field": "cronExpression",
+              "expression": "0  20 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1504, 2976],
+      "id": "f108e215-fe90-4b3a-84da-928a190afe1d",
+      "name": "Trigger (8,12,20)"
+    },
+    {
+      "parameters": {
+        "content": "# Reset Memory\n",
+        "height": 320,
+        "width": 984,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [4384, 5280],
+      "id": "d9ce8565-c41f-4beb-9c1d-7d39ac98b022",
+      "name": "Sticky Note2"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [624, 4928],
+      "id": "b2bcb054-2173-4b8f-9a57-5321ceb3bc96",
+      "name": "Finish3"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [624, 4272],
+      "id": "986ffc6f-58f8-4c62-a0da-4a84faa09d98",
+      "name": "Finish2"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1488, 4048],
+      "id": "0abdbeb7-5d71-4121-9faf-1831f822db0f",
+      "name": "Trigger (5 minutes)"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 90
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-1488, 4672],
+      "id": "3b692136-53b2-482a-ac86-82f7ed83aac8",
+      "name": "Trigger (1,5 minutes)"
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.first().json['BTC Price']; // Ex: \"BTC: $79,002.25\"\nconst match = content.match(/\\$([\\d,.,]+)/);\n\nif (match && match[1]) {\n  const numericPrice = parseFloat(match[1].replace(/,/g, '')); // Remove a vírgula e transforma em número\n  return [{ json: { price: numericPrice } }];\n} else {\n  return [{ json: { price: 0 } }];\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-272, 4656],
+      "id": "0819ac6e-432b-48d8-ba3f-2bdf09577da4",
+      "name": "Extract1"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_lr_max"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1616, 1520],
+      "id": "1cff8542-5898-4b17-bd7d-90a4634e2bb9",
+      "name": "Clear LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_lr_max",
+        "messageData": "={{ $json.LR }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1840, 1520],
+      "id": "7e33d841-8e8a-4005-b3ac-34bc001afc86",
+      "name": "Storage New LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.Termo }}",
+                    "rightValue": "Bitcoin",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    },
+                    "id": "bf0a4a78-1dec-4403-b4a7-648f4f2806dd"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bitcoin"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "7a64779d-354f-4393-b3cd-a16718382da4",
+                    "leftValue": "= {{ $json.Termo }}",
+                    "rightValue": "LR",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LR"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "6cc23cfb-1303-48d3-8da6-c85af9320f73",
+                    "leftValue": "= {{ $json.Termo }}",
+                    "rightValue": "LS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LS"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [-1056, 1040],
+      "id": "fdfc1990-2a60-4202-855f-65a287482728",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b9ac0dd5-9327-4f65-a373-efd0c20f7877",
+              "leftValue": "={{ $('Switch').first().json.Termo }}",
+              "rightValue": "Value",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [864, 1552],
+      "id": "985db4ae-d006-463e-b011-bc81dc4c4bdd",
+      "name": "Storage LR"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2304, 1520],
+      "id": "4d2c5cfd-75d0-48a7-9d12-e90d8ae305c9",
+      "name": "Loop Messages3"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f057c515-dd21-44b1-9ec2-ebd5f9851779",
+              "name": "data. name",
+              "value": "={{ $('Input').item.json.data.nomeCliente }}",
+              "type": "string"
+            },
+            {
+              "id": "1e507730-9149-4267-aa06-37cff0a91c37",
+              "name": "data.remoteJid",
+              "value": "={{ $('Input').item.json.data.remoteJid }}",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "={{ $('Input').item.json.evo.instance }}",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "={{ $('Input').item.json.evo.apikey }}",
+              "type": "string"
+            },
+            {
+              "id": "9ecfcc3d-d6b4-4595-acc3-863d7030e487",
+              "name": "evo.url",
+              "value": "={{ $('Input').item.json.evo.server_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [176, 1552],
+      "id": "f2cefa21-b031-48d7-9523-2ead15b1eb1c",
+      "name": "Data Handler1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler1').first().json.evo.url }}/message/sendText/{{ $('Data Handler1').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler1').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler1').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "text",
+              "value": "=*Atualização da LR*\n\nSua nova Linha de Resistência é *$ {{ Number($('Loop Messages3').item.json.LR).toLocaleString('en-US') }}*"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2544, 1536],
+      "id": "74a3818e-5cde-434b-baf6-9509d471c9f8",
+      "name": "Send LR Updated"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dbf89dc7-4b6f-4bfc-9ccc-3b729847fc11",
+              "name": "LR",
+              "value": "={{ $('Switch').first().json.Termo.split('-')[1] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1376, 1520],
+      "id": "6de0b9a2-ce07-446e-ad93-d16fc6e25321",
+      "name": "New LR"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory",
+        "key": "btc_price_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1120, 4608],
+      "id": "5e5147d8-4b3e-4a4a-9071-878c874bf666",
+      "name": "Get BTC Price1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1840, 1920],
+      "id": "aef764f1-f345-4864-abda-40748d204e2e",
+      "name": "Loop Messages6"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e8de39b2-c762-4ca3-8022-99052c10cfee",
+              "leftValue": "={{ $json.bitcoinValue }}",
+              "rightValue": "sem valor",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1632, 2960],
+      "id": "040a4d73-7642-43bd-a1f8-8d42ce9ecb6a",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e8de39b2-c762-4ca3-8022-99052c10cfee",
+              "leftValue": "={{ $json.bitcoinValue }}",
+              "rightValue": "sem valor",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [2320, 3280],
+      "id": "c3a98cae-bf4b-42db-b9a1-d64835ee1e1f",
+      "name": "If1"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "chat_client",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telefoneCliente",
+              "keyValue": "={{ $json.data[0].key.remoteJid }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [4400, 2944],
+      "id": "0b0fd8e8-dd48-4605-9520-107adc57ca48",
+      "name": "Get Id",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Get Id').item.json.sessionId }}",
+        "contextWindowLength": 100
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [4720, 3232],
+      "id": "ccf0d564-bc44-4484-9426-ce4dc7104f83",
+      "name": "Postgres Chat Memory",
+      "credentials": {
+        "postgres": {
+          "id": "idPostgres",
+          "name": "Postgress_Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [4608, 3232],
+      "id": "bbc31664-c7b5-47ec-a7ac-d7a1573ab7ab",
+      "name": "Open Ai",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Aggregate').item.json.data[0].message.imageMessage.caption }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [4624, 2944],
+      "id": "23704b9a-a0a0-401e-aa85-794e2e961c9a",
+      "name": "Register Data1"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [4080, 2944],
+      "id": "9bb308e9-629b-4d6e-beee-6d5fbe798488",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all()\n  .map(item => {\n    const d = item.json.data || {};\n    const fontes = [d.text, d.caption, d.textpc];\n\n    const termoOriginal = fontes.find(value => {\n      if (typeof value !== 'string') return false;\n      return /(^|\\s)(LR|LS|Bitcoin)(\\s|$|[-:.,;!])/i.test(value);\n    });\n\n    if (termoOriginal) {\n      return {\n        json: {\n          Termo: termoOriginal\n        }\n      };\n    }\n\n    return null;\n  })\n  .filter(item => item !== null);\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-1280, 1056],
+      "id": "f89cb4e1-6f6e-46be-92d3-35b1c7104619",
+      "name": "Classify"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "chat_client",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telefoneCliente",
+              "keyValue": "={{ $json.data[0].key.remoteJid }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [4272, 1536],
+      "id": "c0f59459-e8a5-4952-b13c-45056e259c3f",
+      "name": "Get Id2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Get Id2').item.json.sessionId }}",
+        "contextWindowLength": 100
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [4592, 1760],
+      "id": "918a9b64-79ab-4709-8791-a2b3f3516266",
+      "name": "Postgres Chat Memory2",
+      "credentials": {
+        "postgres": {
+          "id": "idPostgres",
+          "name": "Postgress_Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [4480, 1760],
+      "id": "10bc0440-82bf-4ecc-97e5-2aebb8d095bf",
+      "name": "Open Ai2",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Aggregate2').item.json.data[0].message.imageMessage.caption}}{{ $('Aggregate2').item.json.data[0].message.conversation}}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [4496, 1536],
+      "id": "c8349724-591d-4013-b0b7-746db0628c7d",
+      "name": "Register Data2"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [4032, 1536],
+      "id": "b5119ad9-9bfe-40fc-88eb-28caab750c5c",
+      "name": "Aggregate2"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "chat_client",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telefoneCliente",
+              "keyValue": "={{ $json.data[0].key.remoteJid }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [4832, 3984],
+      "id": "6dde5e1c-8a5e-4ad3-8e17-06bd9c8060ff",
+      "name": "Get Id3",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Get Id3').item.json.sessionId }}",
+        "contextWindowLength": 100
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [5152, 4192],
+      "id": "83c7997d-857f-402e-9e8b-992c0e2e3a03",
+      "name": "Postgres Chat Memory3",
+      "credentials": {
+        "postgres": {
+          "id": "idPostgres",
+          "name": "Postgress_Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [5040, 4192],
+      "id": "fe8edaf6-5bca-4e39-824d-0ef4a0e9aeb2",
+      "name": "Open Ai3",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Aggregate3').item.json.data[0].message.conversation }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [5056, 3984],
+      "id": "4e371e7f-24cd-46c5-a0c3-40626af49843",
+      "name": "Register Data3"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [4592, 3984],
+      "id": "6c904d6c-f041-4d38-ac88-892abc146ec9",
+      "name": "Aggregate3"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2064, 2160],
+      "id": "044ee95e-69ce-4c15-89b4-13e84f90c8ca",
+      "name": "Loop Messages7"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1840, 2544],
+      "id": "81a84bff-837f-43d7-abf3-8e7368cef3f7",
+      "name": "Loop Messages8"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b9ac0dd5-9327-4f65-a373-efd0c20f7877",
+              "leftValue": "={{ $('Switch').first().json.Termo }}",
+              "rightValue": "Value",
+              "operator": {
+                "type": "string",
+                "operation": "notContains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [864, 2192],
+      "id": "78a5862a-69cf-4293-8b00-b0e8762400c5",
+      "name": "Storage LS"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "dbf89dc7-4b6f-4bfc-9ccc-3b729847fc11",
+              "name": "LS",
+              "value": "={{ $('Switch').first().json.Termo.split('-')[1] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1392, 2160],
+      "id": "36b7b732-ade7-4ba9-b4b7-eb4560d90e5b",
+      "name": "New LS"
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_ls_min",
+        "messageData": "={{ $json.LS }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1840, 2160],
+      "id": "d242500f-4942-4213-9838-7709bcf6296b",
+      "name": "Storage New LS",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler2').first().json.evo.url }}/message/sendText/{{ $('Data Handler2').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler2').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler2').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ (\n`*Atualização da LS*\n\nSua nova Linha de Suporte é *$ ${Number($('Loop Messages7').item.json.LS).toLocaleString('en-US')}*\n\n${ $('Check Counter1').item.json['Check Memory Counter'] > 0 ? `Robô: ${$('Check Counter1').item.json['Check Memory Counter']}x no dia`: '' }`).trim() }}"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2304, 2176],
+      "id": "3401eb98-e3fd-4adc-94e0-8f7b0c7100cf",
+      "name": "Send LS Updated"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "60ed13e2-ba7c-4a38-8a53-c6f723244412",
+              "leftValue": "={{ typeof($('Extract New BTC').item.json.price) }}",
+              "rightValue": "number",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "232d97b9-dbec-45fa-b9c4-260ce74ab896",
+              "leftValue": "={{ $('Extract New BTC').item.json.price }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [400, 4032],
+      "id": "d669170b-c9ab-457b-a5ec-39fdffe2174e",
+      "name": "Compare LS",
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f057c515-dd21-44b1-9ec2-ebd5f9851779",
+              "name": "data. name",
+              "value": "={{ $('Input').item.json.data.nomeCliente }}",
+              "type": "string"
+            },
+            {
+              "id": "1e507730-9149-4267-aa06-37cff0a91c37",
+              "name": "data.remoteJid",
+              "value": "={{ $('Input').item.json.data.remoteJid }}",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "={{ $('Input').item.json.evo.instance }}",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "={{ $('Input').item.json.evo.apikey }}",
+              "type": "string"
+            },
+            {
+              "id": "9ecfcc3d-d6b4-4595-acc3-863d7030e487",
+              "name": "evo.url",
+              "value": "={{ $('Input').item.json.evo.server_url }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [176, 2192],
+      "id": "95f930a6-dd06-4270-8fd8-d23737ccdbd1",
+      "name": "Data Handler2"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "MemoryLR",
+        "key": "btc_lr_max",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-304, 1024],
+      "id": "6cba981c-0f77-4009-b770-165099d5cde9",
+      "name": "Get LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "MemoryLS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-80, 1024],
+      "id": "cb57a8e5-310c-44dc-a0d3-8c0668e58539",
+      "name": "Get LS",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LR",
+        "key": "btc_lr_max",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1616, 1920],
+      "id": "46a713cb-9c36-4212-b67c-9f5e4a50f686",
+      "name": "Get LR1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [192, 4656],
+      "id": "4eb21d2d-a705-4154-949d-373f4974868b",
+      "name": "Get LS4",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LR",
+        "key": "btc_lr_max",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-800, 2976],
+      "id": "925639ab-ef0c-4f1a-b762-3d814ac70781",
+      "name": "Get LR2",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1616, 2544],
+      "id": "de1be5ac-89db-4227-a1a2-22218ccc79a7",
+      "name": "Get LS1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-544, 2976],
+      "id": "e6ae1ca4-74b4-4900-85a6-25eb3d4c5ce4",
+      "name": "Get LS2",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "38ceeebd-837e-42e1-b0fb-2af93a3ae82a",
+              "leftValue": "={{ $json.keep }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-1040, 4048],
+      "id": "a8b2a26d-b40e-4800-a21d-b281df9256e3",
+      "name": "If2",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "38ceeebd-837e-42e1-b0fb-2af93a3ae82a",
+              "leftValue": "={{ $json.keep }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-1040, 4672],
+      "id": "170abe82-ee03-4a12-97fa-63670d40a161",
+      "name": "If3",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [192, 4032],
+      "id": "9e24bf32-d368-4539-8838-a616112e473a",
+      "name": "Get LS3",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "60ed13e2-ba7c-4a38-8a53-c6f723244412",
+              "leftValue": "={{ typeof $('Extract1').item.json.price }}",
+              "rightValue": "number",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "f9d238ee-2cab-4ba5-ab0a-71e6aee83616",
+              "leftValue": "={{ $('Extract1').item.json.price }}",
+              "rightValue": 1,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [400, 4656],
+      "id": "b8f386e4-0790-4c71-98e9-f10f408e1e3b",
+      "name": "Compare LS1",
+      "retryOnFail": false,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_ls_min",
+        "messageData": "={{ (Number($('Get LS4').item.json['Memory LS'][0]) - 1000).toString() }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1872, 4816],
+      "id": "5e193c42-90e7-4daf-916e-4a333fa313fc",
+      "name": "Storage LS1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LS",
+        "key": "btc_ls_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2096, 4816],
+      "id": "1a262587-133c-4e78-a6b8-4bea4c751aea",
+      "name": "Get Value LS",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "incr",
+        "key": "ls_robot"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2336, 4816],
+      "id": "085a52f5-df3c-4145-9c33-d7002b00d345",
+      "name": "LS Automatic Counter",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 0 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [4528, 5408],
+      "id": "e0a53664-d662-40bb-a149-4fb66e32459c",
+      "name": "Trigger 00:00"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_price_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [4736, 5408],
+      "id": "b218d7a8-94c9-44d4-893e-5aa5db104721",
+      "name": "Clear BTC Price",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "ls_robot"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [4944, 5408],
+      "id": "7d7284d4-6587-4682-9852-5db074bc3e31",
+      "name": "Clear LS Counter",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_ls_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2336, 4592],
+      "id": "6f6bf902-8bc6-4731-a386-4464070e7064",
+      "name": "Clear LS1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory Counter",
+        "key": "ls_robot",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2560, 4816],
+      "id": "1b24b10c-ba28-4999-9a79-4817a51268d7",
+      "name": "Get Value Counter2",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_ls_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1616, 2160],
+      "id": "d7e3dbb6-90e5-4a9c-9d55-84778fbf646a",
+      "name": "Clear LS",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory Counter",
+        "key": "ls_robot",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [176, 1024],
+      "id": "de0f8cea-5fa4-4cd4-823a-ee139784d933",
+      "name": "Get Value Counter",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"Memory Counter\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check Memory Counter\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [416, 1024],
+      "id": "613c5749-5fbf-4405-a2ac-dfa0825a34ee",
+      "name": "Check Counter"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory Counter",
+        "key": "ls_robot",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [400, 2192],
+      "id": "580c9d74-258d-4d86-971e-41c589d75fb9",
+      "name": "Get Value Counter1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"Memory Counter\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check Memory Counter\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [624, 2192],
+      "id": "c37901e0-4efb-4fad-9f28-102a83699ae8",
+      "name": "Check Counter1"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory Counter",
+        "key": "ls_robot",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-288, 2976],
+      "id": "f002c554-359a-45b8-bd1b-4a79f4d98da5",
+      "name": "Get Value Counter3",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"Memory Counter\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check Memory Counter\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-48, 2976],
+      "id": "55fe24a4-2cc1-4fcb-af8a-8395e6d8fdba",
+      "name": "Check Counter2"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Check Memory Null').item.json.memoryStoraged }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "equals"
+                    },
+                    "id": "17a2174c-719d-47b5-a2d4-985f78582fe8"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Input BTC"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d7937244-265b-4977-b1d4-124c33f4f018",
+                    "leftValue": "={{ $('Limit3').item.json['Memory LS'][0].toNumber() }}",
+                    "rightValue": "={{ $json.memoryStoraged }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Old BTC < New BTC"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "b6d7860b-1ffa-4f1e-8c4e-680589ef8253",
+                    "leftValue": "={{ $('Limit3').item.json['Memory LS'][0].toNumber() }}",
+                    "rightValue": "={{ $('Extract New BTC').item.json.price }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LS > New BTC"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1616, 3968],
+      "id": "98b69d2e-2a88-4aef-9fd8-01aeabd8f389",
+      "name": "Action"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LR",
+        "key": "btc_lr_max",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-48, 4032],
+      "id": "60185d3b-5e34-4a17-82e5-fd8f408021d4",
+      "name": "Get LR3",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory LR",
+        "key": "btc_lr_max",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-48, 4656],
+      "id": "1731ecd8-e41d-4685-a9b7-a6397d54bc3d",
+      "name": "Get LR4",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const content = $input.first().json['BTC Price']; // Ex: \"BTC: $79,002.25\"\nconst match = content.match(/\\$([\\d,.,]+)/);\n\nif (match && match[1]) {\n  const numericPrice = parseFloat(match[1].replace(/,/g, '')); // Remove a vírgula e transforma em número\n  return [{ json: { price: numericPrice } }];\n} else {\n  return [{ json: { price: null } }];\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-272, 4032],
+      "id": "6fcabaf7-2876-4eab-9c3b-bb34b8075ce7",
+      "name": "Extract New BTC"
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_price_min",
+        "messageData": "= {{ $('Extract New BTC').item.json.price.toString() }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2208, 3792],
+      "id": "ad897521-b197-4d35-8f63-e7abd291fa1a",
+      "name": "Storage New BTC",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_price_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2096, 3984],
+      "id": "b528a62c-c2de-4380-b74e-028c307bb0da",
+      "name": "Delete Old BTC",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_price_min",
+        "messageData": "= {{ $('Extract New BTC').item.json.price.toString() }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2320, 3984],
+      "id": "85f1a154-cb41-43b9-b5eb-a02e6363f22c",
+      "name": "Storage New BTC2",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory",
+        "key": "btc_price_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1120, 3984],
+      "id": "da05b256-8c3b-4121-ac31-f988bc5f3157",
+      "name": "Get Old BTC Price",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "btc_price_min",
+        "messageData": "={{ $('Extract1').item.json.price.toString() }}",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2096, 4592],
+      "id": "dbdd2d1d-f747-4809-ac7b-248ef79b3498",
+      "name": "Storage New BTC3",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory",
+        "key": "btc_price_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [3232, 4000],
+      "id": "322ebbfd-a19b-4f67-8ee7-d4caba29b8ac",
+      "name": "Get BTC New Value",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Extract New BTC').item.json.price }}",
+                    "rightValue": "={{ Number($json['Memory LS'][0]) }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "lte"
+                    },
+                    "id": "17a2174c-719d-47b5-a2d4-985f78582fe8"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LS"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d7937244-265b-4977-b1d4-124c33f4f018",
+                    "leftValue": "={{ $('Extract New BTC').item.json.price }}",
+                    "rightValue": "={{ Number($('Get LR3').item.json['Memory LR'][0]) }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LR"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "09df8ce7-80d2-4eab-87fc-f4b99a3a39d6",
+                    "leftValue": "={{ Number($('Get LR3').item.json['Memory LR'][0]) }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Stop"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [624, 4000],
+      "id": "8bd86321-e507-4ac7-991c-4641ace5d211",
+      "name": "LS/LR"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_price_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2208, 4192],
+      "id": "c1ce0784-ba55-46ce-b650-b93bf8ecdeb5",
+      "name": "Delete Old BTC1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "btc_price_min"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1872, 4592],
+      "id": "3a30c1f6-449f-4d90-b390-0461edaf4f3b",
+      "name": "Delete Old BTC2",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "d10225b9-9f5a-4f20-a6d0-0d8e50049fc4",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-1488, 5232],
+      "id": "467e6de6-aad4-4462-827d-3bba364bb604",
+      "name": "Webhook",
+      "webhookId": "d10225b9-9f5a-4f20-a6d0-0d8e50049fc4"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "active_info_lr"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [5168, 5408],
+      "id": "11ed3bdd-0508-4f9c-8e1e-1929c3bcdc9e",
+      "name": "User Info LR1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [-512, 5216],
+      "id": "f3354d43-68bc-4a7a-8a2d-5acb137a80a7",
+      "name": "Loop Messages9"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler3').item.json.evo.url }}/message/sendText/{{ $('Data Handler3').item.json.evo.instance }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.phone }}"
+            },
+            {
+              "name": "text",
+              "value": "=*Linha de Resistência Rompida*\n\n_*O valor atual do Bitcoin é $ {{ $('Webhook').item.json.body['BTC Price'].toLocaleString('en-US') }}*_\n\nLinha de Resistência: *$ {{ $('Webhook').item.json.body['Linha de Resistência'].toLocaleString('en-US') }}*"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [384, 5312],
+      "id": "2d74dbcd-fcf2-4293-9592-f2ce0917eca1",
+      "name": "Send Message1",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "idApi",
+          "name": "Whatsapp_Global_API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f057c515-dd21-44b1-9ec2-ebd5f9851779",
+              "name": "data.name",
+              "value": "seuNome",
+              "type": "string"
+            },
+            {
+              "id": "1e507730-9149-4267-aa06-37cff0a91c37",
+              "name": "data.remoteJid",
+              "value": "=seuNumero@s.whatsapp.net",
+              "type": "string"
+            },
+            {
+              "id": "00206d3e-17f4-49c3-bb39-62688deedf1b",
+              "name": "evo.instance",
+              "value": "=suaInstance",
+              "type": "string"
+            },
+            {
+              "id": "151fec60-1944-4468-a48a-157464a03838",
+              "name": "evo.apikey",
+              "value": "=suaApiKey",
+              "type": "string"
+            },
+            {
+              "id": "26a0533f-b3e9-45c0-93a1-65b00885bcef",
+              "name": "evo.url",
+              "value": "=whatsappURL",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [-256, 5232],
+      "id": "458ffbaa-df2e-467e-9fc9-0a7f04e35887",
+      "name": "Data Handler3"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "tableId": "chat_client",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "telefoneCliente",
+              "keyValue": "={{ $json.data[0].key.remoteJid }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [1136, 5216],
+      "id": "78ba20df-7452-4566-af88-5c286daf9a57",
+      "name": "Get Id4",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Get Id4').item.json.sessionId }}",
+        "contextWindowLength": 100
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryPostgresChat",
+      "typeVersion": 1.3,
+      "position": [1472, 5424],
+      "id": "7ce5099d-f2be-46a6-b247-24a37235591c",
+      "name": "Postgres Chat Memory4",
+      "credentials": {
+        "postgres": {
+          "id": "idPostgres",
+          "name": "Postgress_Supabase"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4o-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [1360, 5424],
+      "id": "75e6bb69-7f47-4e99-a4d5-55b5e55e4bcf",
+      "name": "Open Ai4",
+      "credentials": {
+        "openAiApi": {
+          "id": "idAgent",
+          "name": "Agent_Tools"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Aggregate4').item.json.data[0].message.conversation }}",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [1376, 5216],
+      "id": "8592bf67-10aa-49e9-bd90-b22f0109cc5f",
+      "name": "Register Data"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [896, 5216],
+      "id": "a448f954-7cd8-4c5d-9b0c-ee8a7f123e0b",
+      "name": "Aggregate4"
+    },
+    {
+      "parameters": {
+        "operation": "push",
+        "list": "active_info_lr",
+        "messageData": "true",
+        "tail": true
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-752, 5216],
+      "id": "f934dbf6-771c-4387-8fb1-7808b3ec06d9",
+      "name": "User Info LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [880, 4368],
+      "id": "2371e49e-8895-4723-ae5d-ad7cedb25fda",
+      "name": "Finish4"
+    },
+    {
+      "parameters": {
+        "url": "https://seuInstanciaN8N/webhook/user-info-lr",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "BTC Price",
+              "value": "={{ $('Extract New BTC').item.json.price }}"
+            },
+            {
+              "name": "Linha de Resistência",
+              "value": "={{ Number($('Get LR3').item.json['Memory LR'][0]) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [880, 4160],
+      "id": "5912f85b-69cf-4b53-b6fc-c7f5330a49a5",
+      "name": "Inform LR Rupture"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [-752, 5424],
+      "id": "b2857140-95c1-412e-a877-cf4d076c94e6",
+      "name": "Finish5"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "775119b0-d4ef-4c65-9802-7f5571deb8fa",
+              "leftValue": "={{ $json['User Info LR'][0] }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [-1040, 5232],
+      "id": "9a438223-99cb-4303-b2d0-e79bf93666a6",
+      "name": "Confirm User Info1"
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "key": "active_info_lr"
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2080, 1520],
+      "id": "d07517b6-4657-4beb-a352-322a4d506700",
+      "name": "Delete User Info LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "User Info LR",
+        "key": "active_info_lr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [624, 1024],
+      "id": "b5598129-3915-478f-86de-68970e0f524f",
+      "name": "Get User Info LR",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"User Info LR\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Se contiver o termo \"true\" (string) → retornar 1\nif (typeof raw === \"string\" && raw.toLowerCase().includes(\"true\")) {\n  return [\n    {\n      \"Check User Info LR\": 1\n    }\n  ];\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check User Info LR\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [864, 1024],
+      "id": "92236350-3b9c-45b4-a1e8-b976e4b98869",
+      "name": "Check User Info LR"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $('Extract1').item.json.price }}",
+                    "rightValue": "={{ Number($json['Memory LS'][0]) }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "lte"
+                    },
+                    "id": "17a2174c-719d-47b5-a2d4-985f78582fe8"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LS"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d7937244-265b-4977-b1d4-124c33f4f018",
+                    "leftValue": "={{ $('Extract1').item.json.price }}",
+                    "rightValue": "={{ Number($('Get LR4').item.json['Memory LR'][0]) }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "LR"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "09df8ce7-80d2-4eab-87fc-f4b99a3a39d6",
+                    "leftValue": "={{ Number($('Get LR4').item.json['Memory LR'][0]) }}",
+                    "rightValue": 0,
+                    "operator": {
+                      "type": "number",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Stop"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [624, 4624],
+      "id": "8198c99d-41b6-40e0-8cbd-1783a5b7e80d",
+      "name": "LS/LR1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [896, 4992],
+      "id": "2f64f70d-b1b3-4418-92e8-fb165daa51da",
+      "name": "Finish6"
+    },
+    {
+      "parameters": {
+        "url": "https://seuInstanciaN8N/webhook/user-info-lr",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "BTC Price",
+              "value": "={{ $('Extract1').item.json.price }}"
+            },
+            {
+              "name": "Linha de Resistência",
+              "value": "={{ Number($('Get LR4').item.json['Memory LR'][0]) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [896, 4800],
+      "id": "34091469-4e79-4f18-a1d5-e13f424c7070",
+      "name": "Inform LR Rupture1"
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"User Info LR\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Se contiver o termo \"true\" (string) → retornar 1\nif (typeof raw === \"string\" && raw.toLowerCase().includes(\"true\")) {\n  return [\n    {\n      \"Check User Info LR\": 1\n    }\n  ];\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check User Info LR\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [640, 1552],
+      "id": "6259353e-e2e8-4b4c-9099-1b9ca9b7ca1e",
+      "name": "Check User Info LR1"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "User Info LR",
+        "key": "active_info_lr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [-1264, 5232],
+      "id": "0111f5a0-048d-4c85-9243-ef7827ebe027",
+      "name": "Get User Info LR4",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "User Info LR",
+        "key": "active_info_lr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [160, 2976],
+      "id": "77ae2f9c-2d54-4919-ab78-12325033724a",
+      "name": "Get User Info LR5",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "User Info LR",
+        "key": "active_info_lr",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [400, 1552],
+      "id": "16fdce78-dea7-4efa-9009-bbe5071226cc",
+      "name": "Get User Info LR1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let raw = $json[\"User Info LR\"];\n\n// Se vier em array → pega o primeiro\nif (Array.isArray(raw)) {\n  raw = raw[0];\n}\n\n// Se vier como string \"null\" → tratar\nif (raw === \"null\") {\n  raw = null;\n}\n\n// Se contiver o termo \"true\" (string) → retornar 1\nif (typeof raw === \"string\" && raw.toLowerCase().includes(\"true\")) {\n  return [\n    {\n      \"Check User Info LR\": 1\n    }\n  ];\n}\n\n// Converte para número\nlet num = Number(raw);\n\n// Se for NaN (null, undefined, \"\", qualquer coisa inválida) → vira 0\nif (isNaN(num)) {\n  num = 0;\n}\n\nreturn [\n  {\n    \"Check User Info LR\": num\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [384, 2976],
+      "id": "afbef116-efbd-4507-bf2f-fd171128d92b",
+      "name": "Check User Info LR2"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const content = item.json.content || '';\n\n  // Aceita valor no formato \"$ 107,346.123\" ou \"$107,346\"\n  const match = content.match(/\\$\\s*([0-9,]+)(\\.[0-9]+)?/);\n\n  // Se encontrou, remove vírgulas, transforma em inteiro, e aplica formatação americana\n  const formatted = match\n    ? parseInt(match[1].replace(/,/g, ''), 10).toLocaleString('en-US')\n    : 'sem valor';\n\n  return {\n    json: {\n      bitcoinValue: formatted\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2080, 3280],
+      "id": "ccf1781a-c636-4956-a12d-133c8c215424",
+      "name": "Code3"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const content = item.json.content || '';\n\n  // Aceita valor no formato \"$ 107,346.123\" ou \"$107,346\"\n  const match = content.match(/\\$\\s*([0-9,]+)(\\.[0-9]+)?/);\n\n  // Se encontrou, remove vírgulas, transforma em inteiro, e aplica formatação americana\n  const formatted = match\n    ? parseInt(match[1].replace(/,/g, ''), 10).toLocaleString('en-US')\n    : 'sem valor';\n\n  return {\n    json: {\n      bitcoinValue: formatted\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2784, 1008],
+      "id": "85a98d85-25ff-4e79-970a-0dc6a3d77dd3",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const content = item.json.content || '';\n\n  // Aceita valor no formato \"$ 107,346.123\" ou \"$107,346\"\n  const match = content.match(/\\$\\s*([0-9,]+)(\\.[0-9]+)?/);\n\n  // Se encontrou, remove vírgulas, transforma em inteiro, e aplica formatação americana\n  const formatted = match\n    ? parseInt(match[1].replace(/,/g, ''), 10).toLocaleString('en-US')\n    : 'sem valor';\n\n  return {\n    json: {\n      bitcoinValue: formatted\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1392, 2960],
+      "id": "bab64268-f63e-47b5-b759-7a5320ec5ba4",
+      "name": "Code2"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map(item => {\n  const content = item.json.content || '';\n\n  // Aceita valor no formato \"$ 107,346.123\" ou \"$107,346\"\n  const match = content.match(/\\$\\s*([0-9,]+)(\\.[0-9]+)?/);\n\n  // Se encontrou, remove vírgulas, transforma em inteiro, e aplica formatação americana\n  const formatted = match\n    ? parseInt(match[1].replace(/,/g, ''), 10).toLocaleString('en-US')\n    : 'sem valor';\n\n  return {\n    json: {\n      bitcoinValue: formatted\n    }\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2784, 1248],
+      "id": "a6004311-25c7-4157-bca6-9f17bfb27daa",
+      "name": "Code1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9ea794ce-3cf0-49d3-94c6-926e1462a31d",
+              "leftValue": "={{ $('Data Handler1').first().json.data.remoteJid }}",
+              "rightValue": "^(5514991355467|5514982242329)@s\\.whatsapp\\.net$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            },
+            {
+              "id": "b1c3e20b-8090-41f1-853f-ef8dc510205b",
+              "leftValue": "={{ $('Data Handler1').first().json.data.remoteJid }}",
+              "rightValue": "^(168444775387359|173482453254317)@lid$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1120, 1536],
+      "id": "19ea7c16-5c18-406c-a108-b892011ad0bf",
+      "name": "Check User"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1616, 1728],
+      "id": "0a551dbf-9e81-4173-9c63-34d1722ea52a",
+      "name": "LS Change Stop"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "9ea794ce-3cf0-49d3-94c6-926e1462a31d",
+              "leftValue": "={{ $('Data Handler2').first().json.data.remoteJid }}",
+              "rightValue": "^(5514991355467|5514982242329)@s\\.whatsapp\\.net$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            },
+            {
+              "id": "152bebe3-c253-4a9c-9754-1ee129d6ef98",
+              "leftValue": "={{ $('Data Handler2').first().json.data.remoteJid }}",
+              "rightValue": "=^(168444775387359|173482453254317)@lid$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [1120, 2176],
+      "id": "73e46afb-9e12-4bfb-b649-ce866f57153e",
+      "name": "Check User1"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [1616, 2352],
+      "id": "f1581d92-d04e-4fc0-96f1-7a1a77c85449",
+      "name": "LS Change Stop1"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "btc_alert_user",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [2768, 3024],
+      "id": "73d07b66-ec36-4b2a-a6d3-2b278386a5f3",
+      "name": "Get User`s",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [2544, 2960],
+      "id": "ef05639a-d9c3-4715-b5cd-aa2dd1283264",
+      "name": "Loop Over Items",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [3232, 3024],
+      "id": "bb8a26b7-6ea8-4c6d-b3c4-d5199c1e4106",
+      "name": "Wait2s",
+      "webhookId": "61835e4b-8bcb-4c3f-b52b-3dba2527f2d5"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "btc_alert_user",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [3472, 3360],
+      "id": "cd2098ad-c6e7-4b1d-af52-4f64e1d7fcf6",
+      "name": "Get User`s1",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [3232, 3280],
+      "id": "fc656998-4bf7-4a13-b5ae-3513397b45ef",
+      "name": "Loop Over Items1",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [3936, 3360],
+      "id": "62591bb3-5f4b-494d-815d-1f3cff3ee6ec",
+      "name": "Wait2s1",
+      "webhookId": "87745a14-b5bd-4ae8-9997-8aa08750078d"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "btc_alert_user",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [3936, 4080],
+      "id": "7abb502f-c597-4d7a-900f-c25a7f1c5f1d",
+      "name": "Get User`s2",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [3712, 4000],
+      "id": "441cd3e3-6c06-42c5-8cd2-83af2ac9b999",
+      "name": "Loop Over Items2",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [4384, 4080],
+      "id": "57ddcc37-8fc2-4ddd-b2ec-c851af34568e",
+      "name": "Wait2s2",
+      "webhookId": "d4f32b60-7d78-4675-bc32-1fa676a033a6"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "btc_alert_user",
+        "returnAll": true,
+        "filterType": "none"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [176, 5312],
+      "id": "77048bfa-238b-4668-8f85-b2f42f451b8b",
+      "name": "Get User`s3",
+      "credentials": {
+        "supabaseApi": {
+          "id": "idSupabase",
+          "name": "Supabase_Personal"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [-64, 5232],
+      "id": "862274b0-b8cc-435a-bfc2-41511f33784a",
+      "name": "Loop Over Items3",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 2
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [608, 5312],
+      "id": "a3da716e-d2db-4248-928a-fb7d0bc83ac3",
+      "name": "Wait2s3",
+      "webhookId": "efbf3c38-5808-49a8-b450-b72a203d81a6"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "propertyName": "Memory",
+        "key": "btc_price_min",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2560, 4592],
+      "id": "4c56e828-1233-425e-b10d-772f5c26abd4",
+      "name": "Get BTC New Value1",
+      "credentials": {
+        "redis": {
+          "id": "idRedis",
+          "name": "Redis_n8n"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.chart-img.com/v2/tradingview/advanced-chart/storage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "=suaApiKey"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"symbol\": \"BITSTAMP:BTCUSD\",\n  \"style\": \"candle\",\n  \"theme\": \"dark\",\n  \"interval\": \"{{ $('Range').item.json.interval }}\",\n  \"studies\": [\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 9,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(234,175,15)\",\n        \"Plot.linewidth\": 2\n      }\n    },\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 72,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(32,71,216)\",\n        \"Plot.linewidth\": 2\n      }\n    }\n  ]\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1104, 1024],
+      "id": "540eeceb-b996-4158-a9a4-1a7865772247",
+      "name": "Trading View Chart API 01.1",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.chart-img.com/v2/tradingview/advanced-chart/storage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "=suaApiKey"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"symbol\": \"BITSTAMP:BTCUSD\",\n  \"style\": \"candle\",\n  \"theme\": \"dark\",\n  \"interval\": \"{{ $('Range').item.json.interval }}\",\n  \"studies\": [\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 9,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(234,175,15)\",\n        \"Plot.linewidth\": 2\n      }\n    },\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 72,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(32,71,216)\",\n        \"Plot.linewidth\": 2\n      }\n    }\n  ]\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1392, 1168],
+      "id": "745fe8e4-ef83-44de-b40a-cdf39bd38bb4",
+      "name": "Trading View Chart API 02.1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.chart-img.com/v2/tradingview/advanced-chart/storage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "=suaApiKey"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"symbol\": \"BITSTAMP:BTCUSD\",\n  \"style\": \"candle\",\n  \"theme\": \"dark\",\n  \"interval\": \"{{ $('Range1').item.json.interval }}\",\n  \"studies\": [\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 9,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(234,175,15)\",\n        \"Plot.linewidth\": 2\n      }\n    },\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 72,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(32,71,216)\",\n        \"Plot.linewidth\": 2\n      }\n    }\n  ]\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [624, 2976],
+      "id": "40f093b8-e0f4-4222-9598-96853b23a18d",
+      "name": "Trading View Chart API 01.2",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.chart-img.com/v2/tradingview/advanced-chart/storage",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "=suaApiKey"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"symbol\": \"BITSTAMP:BTCUSD\",\n  \"style\": \"candle\",\n  \"theme\": \"dark\",\n  \"interval\": \"{{ $('Range1').item.json.interval }}\",\n  \"studies\": [\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 9,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(234,175,15)\",\n        \"Plot.linewidth\": 2\n      }\n    },\n    {\n      \"name\": \"Moving Average Exponential\",\n      \"input\": {\n        \"length\": 72,\n        \"source\": \"close\"\n      },\n      \"override\": {\n        \"Plot.color\": \"rgb(32,71,216)\",\n        \"Plot.linewidth\": 2\n      }\n    }\n  ]\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [624, 3296],
+      "id": "9ce7a38c-4b51-46cc-baa6-334f5e1ab273",
+      "name": "Trading View Chart API 02.2"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "Zvf2ERWPVv7kP87t",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/Zvf2ERWPVv7kP87t",
+          "cachedResultName": "Error_Notify_v1.0.0"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [-1264, 656],
+      "id": "97f504bc-d460-4917-ae0f-c2ad4eb0e0e0",
+      "name": "Erro Notify"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler1').first().json.evo.url }}/message/sendText/{{ $('Data Handler1').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler1').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler1').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ (`*Linha de Resistência*\n\nSua Linha de Resistência é *$ ${Number($('Loop Messages6').item.json['Memory LR'][0]).toLocaleString('en-US')}* ${ $('Check User Info LR1').item.json['Check User Info LR'] > 0 ? `- Rompida`: '' }`).trim() }}"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2080, 1936],
+      "id": "394bca7c-5430-457f-9e2f-3224c3cbe33e",
+      "name": "Send LR Memoy"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Data Handler2').first().json.evo.url }}/message/sendText/{{ $('Data Handler2').first().json.evo.instance }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $('Data Handler2').first().json.evo.apikey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $('Data Handler2').first().json.data.remoteJid }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ (\n`*Linha de Suporte*\n\nSua Linha de Suporte é *$ ${Number($('Loop Messages8').item.json['Memory LS'][0]).toLocaleString('en-US')}*\n\n${ $('Check Counter1').item.json['Check Memory Counter'] > 0 ? `Robô: ${$('Check Counter1').item.json['Check Memory Counter']}x no dia`\n    : '' }`).trim() }}"
+            },
+            {
+              "name": "options.delay",
+              "value": "={{ 1200 }}"
+            },
+            {
+              "name": "options.linkPreview",
+              "value": "={{ false }}"
+            }
+          ]
+        },
+        "options": {
+          "allowUnauthorizedCerts": true,
+          "redirect": {
+            "redirect": {}
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2064, 2560],
+      "id": "83d9eee6-462c-4981-93c3-790ceabd6538",
+      "name": "Send LS Memory"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bitcoin",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [-1504, 1056],
+      "id": "cbc499a6-7dc4-44b8-8154-66a71bbde747",
+      "name": "Input",
+      "webhookId": "119d0014-a0e9-4145-947c-4c253527f24c"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Download Chart": {
+      "main": [
+        [
+          {
+            "node": "Analyze Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Image": {
+      "main": [
+        [
+          {
+            "node": "Set Price BTC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Price BTC": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages4": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Image": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Send Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Range": {
+      "main": [
+        [
+          {
+            "node": "Get LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Image": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm URL": {
+      "main": [
+        [
+          {
+            "node": "Set URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Do Nothing 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set URL": {
+      "main": [
+        [
+          {
+            "node": "Download Chart1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Chart1": {
+      "main": [
+        [
+          {
+            "node": "Analyze Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Image1": {
+      "main": [
+        [
+          {
+            "node": "Set Price BTC1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Price BTC1": {
+      "main": [
+        [
+          {
+            "node": "Code1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Image1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File1": {
+      "main": [
+        [
+          {
+            "node": "Send Image1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Image1": {
+      "main": [
+        [
+          {
+            "node": "Extract from File1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler 1": {
+      "main": [
+        [
+          {
+            "node": "Range",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler 2": {
+      "main": [
+        [
+          {
+            "node": "Range1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Chart2": {
+      "main": [
+        [
+          {
+            "node": "Analyze Image2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Image2": {
+      "main": [
+        [
+          {
+            "node": "Code2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages5": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Image2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Image2": {
+      "main": [
+        [
+          {
+            "node": "Wait2s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Range1": {
+      "main": [
+        [
+          {
+            "node": "Get LR2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Image2": {
+      "main": [
+        [
+          {
+            "node": "Extract from File2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm URL1": {
+      "main": [
+        [
+          {
+            "node": "Set URL1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Do Nothing ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set URL1": {
+      "main": [
+        [
+          {
+            "node": "Download Chart3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Chart3": {
+      "main": [
+        [
+          {
+            "node": "Analyze Image3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Image3": {
+      "main": [
+        [
+          {
+            "node": "Set Price BTC3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Price BTC3": {
+      "main": [
+        [
+          {
+            "node": "Code3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages1": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get Image3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Image3": {
+      "main": [
+        [
+          {
+            "node": "Wait2s1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File3": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Image3": {
+      "main": [
+        [
+          {
+            "node": "Extract from File3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Price": {
+      "main": [
+        [
+          {
+            "node": "Filter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter": {
+      "main": [
+        [
+          {
+            "node": "Extract New BTC",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Memory Null": {
+      "main": [
+        [
+          {
+            "node": "Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages2": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Get BTC New Value",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Message": {
+      "main": [
+        [
+          {
+            "node": "Wait2s2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit3": {
+      "main": [
+        [
+          {
+            "node": "Get Old BTC Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Price1": {
+      "main": [
+        [
+          {
+            "node": "Filter1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter1": {
+      "main": [
+        [
+          {
+            "node": "Extract1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit4": {
+      "main": [
+        [
+          {
+            "node": "Get BTC Price1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hour Range": {
+      "main": [
+        [
+          {
+            "node": "If2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hour Range1": {
+      "main": [
+        [
+          {
+            "node": "If3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Erro Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Memory Null1": {
+      "main": [
+        [
+          {
+            "node": "Confirm Memory2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Memory2": {
+      "main": [
+        [
+          {
+            "node": "Delete Old BTC2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger (8,12,20)": {
+      "main": [
+        [
+          {
+            "node": "Data Handler 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger (5 minutes)": {
+      "main": [
+        [
+          {
+            "node": "Hour Range",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger (1,5 minutes)": {
+      "main": [
+        [
+          {
+            "node": "Hour Range1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract1": {
+      "main": [
+        [
+          {
+            "node": "Get LR4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear LR": {
+      "main": [
+        [
+          {
+            "node": "Storage New LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Data Handler 1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Handler1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Data Handler2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage LR": {
+      "main": [
+        [
+          {
+            "node": "Check User",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get LR1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages3": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send LR Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler1": {
+      "main": [
+        [
+          {
+            "node": "Get User Info LR1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage New LR": {
+      "main": [
+        [
+          {
+            "node": "Delete User Info LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send LR Updated": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New LR": {
+      "main": [
+        [
+          {
+            "node": "Clear LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get BTC Price1": {
+      "main": [
+        [
+          {
+            "node": "Check Memory Null1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages6": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send LR Memoy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages5",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trading View Chart API 01.2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If1": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trading View Chart API 02.2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Id": {
+      "main": [
+        [
+          {
+            "node": "Register Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Register Data1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Ai": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Register Data1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Get Id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Id2": {
+      "main": [
+        [
+          {
+            "node": "Register Data2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory2": {
+      "ai_memory": [
+        [
+          {
+            "node": "Register Data2",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Ai2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Register Data2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate2": {
+      "main": [
+        [
+          {
+            "node": "Get Id2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Id3": {
+      "main": [
+        [
+          {
+            "node": "Register Data3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory3": {
+      "ai_memory": [
+        [
+          {
+            "node": "Register Data3",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Ai3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Register Data3",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate3": {
+      "main": [
+        [
+          {
+            "node": "Get Id3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages7": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send LS Updated",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages8": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Send LS Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage LS": {
+      "main": [
+        [
+          {
+            "node": "Check User1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get LS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New LS": {
+      "main": [
+        [
+          {
+            "node": "Clear LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage New LS": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages7",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send LS Updated": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare LS": {
+      "main": [
+        [
+          {
+            "node": "LS/LR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler2": {
+      "main": [
+        [
+          {
+            "node": "Get Value Counter1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LR": {
+      "main": [
+        [
+          {
+            "node": "Get LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LR1": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LS4": {
+      "main": [
+        [
+          {
+            "node": "Compare LS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LS": {
+      "main": [
+        [
+          {
+            "node": "Get Value Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LR2": {
+      "main": [
+        [
+          {
+            "node": "Get LS2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LS1": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LS2": {
+      "main": [
+        [
+          {
+            "node": "Get Value Counter3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If2": {
+      "main": [
+        [
+          {
+            "node": "Get Price",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If3": {
+      "main": [
+        [
+          {
+            "node": "Get Price1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LS3": {
+      "main": [
+        [
+          {
+            "node": "Compare LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare LS1": {
+      "main": [
+        [
+          {
+            "node": "LS/LR1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage LS1": {
+      "main": [
+        [
+          {
+            "node": "Get Value LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Value LS": {
+      "main": [
+        [
+          {
+            "node": "LS Automatic Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger 00:00": {
+      "main": [
+        [
+          {
+            "node": "Clear BTC Price",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear BTC Price": {
+      "main": [
+        [
+          {
+            "node": "Clear LS Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LS Automatic Counter": {
+      "main": [
+        [
+          {
+            "node": "Get Value Counter2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear LS1": {
+      "main": [
+        [
+          {
+            "node": "Get BTC New Value1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Value Counter2": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear LS": {
+      "main": [
+        [
+          {
+            "node": "Storage New LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Value Counter": {
+      "main": [
+        [
+          {
+            "node": "Check Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Value Counter1": {
+      "main": [
+        [
+          {
+            "node": "Check Counter1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Counter1": {
+      "main": [
+        [
+          {
+            "node": "Storage LS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Value Counter3": {
+      "main": [
+        [
+          {
+            "node": "Check Counter2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Counter2": {
+      "main": [
+        [
+          {
+            "node": "Get User Info LR5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Counter": {
+      "main": [
+        [
+          {
+            "node": "Get User Info LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Action": {
+      "main": [
+        [
+          {
+            "node": "Storage New BTC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Old BTC",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Delete Old BTC1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LR3": {
+      "main": [
+        [
+          {
+            "node": "Get LS3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get LR4": {
+      "main": [
+        [
+          {
+            "node": "Get LS4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract New BTC": {
+      "main": [
+        [
+          {
+            "node": "Get LR3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage New BTC": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old BTC": {
+      "main": [
+        [
+          {
+            "node": "Storage New BTC2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage New BTC2": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Old BTC Price": {
+      "main": [
+        [
+          {
+            "node": "Check Memory Null",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Storage New BTC3": {
+      "main": [
+        [
+          {
+            "node": "Clear LS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get BTC New Value": {
+      "main": [
+        [
+          {
+            "node": "Data Handler",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LS/LR": {
+      "main": [
+        [
+          {
+            "node": "Limit3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inform LR Rupture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old BTC2": {
+      "main": [
+        [
+          {
+            "node": "Storage New BTC3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear LS Counter": {
+      "main": [
+        [
+          {
+            "node": "User Info LR1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Messages9": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Data Handler3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Handler3": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Id4": {
+      "main": [
+        [
+          {
+            "node": "Register Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Chat Memory4": {
+      "ai_memory": [
+        [
+          {
+            "node": "Register Data",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Ai4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Register Data",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate4": {
+      "main": [
+        [
+          {
+            "node": "Get Id4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get User Info LR4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "User Info LR": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages9",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm User Info1": {
+      "main": [
+        [
+          {
+            "node": "User Info LR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete User Info LR": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Message1": {
+      "main": [
+        [
+          {
+            "node": "Wait2s3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Info LR": {
+      "main": [
+        [
+          {
+            "node": "Check User Info LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check User Info LR": {
+      "main": [
+        [
+          {
+            "node": "Trading View Chart API 01.1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LS/LR1": {
+      "main": [
+        [
+          {
+            "node": "Limit4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Inform LR Rupture1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finish6",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check User Info LR1": {
+      "main": [
+        [
+          {
+            "node": "Storage LR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Info LR4": {
+      "main": [
+        [
+          {
+            "node": "Confirm User Info1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Info LR5": {
+      "main": [
+        [
+          {
+            "node": "Check User Info LR2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User Info LR1": {
+      "main": [
+        [
+          {
+            "node": "Check User Info LR1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check User Info LR2": {
+      "main": [
+        [
+          {
+            "node": "Trading View Chart API 01.2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Data Handler ",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code3": {
+      "main": [
+        [
+          {
+            "node": "If1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code2": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code1": {
+      "main": [
+        [
+          {
+            "node": "Loop Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check User": {
+      "main": [
+        [
+          {
+            "node": "New LR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LS Change Stop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check User1": {
+      "main": [
+        [
+          {
+            "node": "New LS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "LS Change Stop1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User`s": {
+      "main": [
+        [
+          {
+            "node": "Send Image2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get User`s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2s": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User`s1": {
+      "main": [
+        [
+          {
+            "node": "Send Image3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get User`s1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2s1": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items2": {
+      "main": [
+        [
+          {
+            "node": "Aggregate3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get User`s2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2s2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User`s2": {
+      "main": [
+        [
+          {
+            "node": "Send Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items3": {
+      "main": [
+        [
+          {
+            "node": "Aggregate4",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get User`s3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait2s3": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get User`s3": {
+      "main": [
+        [
+          {
+            "node": "Send Message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get BTC New Value1": {
+      "main": [
+        [
+          {
+            "node": "Storage LS1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trading View Chart API 01.1": {
+      "main": [
+        [
+          {
+            "node": "Download Chart",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trading View Chart API 02.1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trading View Chart API 02.1": {
+      "main": [
+        [
+          {
+            "node": "Confirm URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trading View Chart API 01.2": {
+      "main": [
+        [
+          {
+            "node": "Download Chart2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Trading View Chart API 02.2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trading View Chart API 02.2": {
+      "main": [
+        [
+          {
+            "node": "Confirm URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send LR Memoy": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send LS Memory": {
+      "main": [
+        [
+          {
+            "node": "Aggregate2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "8dc5bf21-a606-4a86-b1ac-c451b313c2ce",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "idInstance"
+  },
+  "id": "idWorkflow",
+  "tags": [
+    {
+      "updatedAt": "2026-03-08T19:41:22.861Z",
+      "createdAt": "2026-03-08T19:41:22.861Z",
+      "id": "LXIsUm6BOskeTR7C",
+      "name": "Work"
+    },
+    {
+      "updatedAt": "2026-03-08T18:54:16.347Z",
+      "createdAt": "2026-03-08T18:54:16.347Z",
+      "id": "V0BICqmnmBubO35L",
+      "name": "ON"
+    }
+  ]
+}
